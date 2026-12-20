@@ -1,17 +1,42 @@
-name: Verify configured CMS destination
-on: workflow_dispatch
-permissions: {}
+name: Deploy HubSpot theme
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hubspot-cms-theme-boilerplate
+  cancel-in-progress: false
+
 jobs:
-  verify:
+  deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
-      - name: Verify configured destination without displaying account IDs
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install HubSpot CLI
+        run: npm install --global @hubspot/cli@8.5.0
+      - name: Verify CMS access, upload and confirm theme
         env:
-          TARGET: ${{ secrets.HUBSPOT_PORTAL_ID }}
-          EXPECTED: ${{ secrets.SHIP06_EXPECTED_ACCOUNT }}
+          HUBSPOT_ACCOUNT_ID: ${{ secrets.HUBSPOT_PORTAL_ID }}
+          HUBSPOT_PERSONAL_ACCESS_KEY: ${{ secrets.HUBSPOT_PERSONAL_ACCESS_KEY }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TARGET" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[0-9]+$ ]] || exit 2
-          [[ "$TARGET" == "$EXPECTED" ]] || exit 1
+          : "${HUBSPOT_ACCOUNT_ID:?Missing HUBSPOT_PORTAL_ID}"
+          : "${HUBSPOT_PERSONAL_ACCESS_KEY:?Missing HUBSPOT_PERSONAL_ACCESS_KEY}"
+          hs cms list / --use-env >/dev/null
+          hs cms upload src cms-theme-boilerplate --use-env
+          hs cms list cms-theme-boilerplate --use-env | grep -F 'theme.json' >/dev/null
